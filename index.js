@@ -11,12 +11,13 @@ const app = express();
 // 🛡️ FIX 1: HEADER DI SICUREZZA
 app.use(helmet());
 
-// --- SETUP CARTELLA UPLOAD ---
-if (!fs.existsSync('uploads')) fs.mkdirSync('uploads');
+// 🛡️ FIX 2: FILE UPLOAD SICURO (Compatibile con Vercel)
+// Vercel usa un file system di sola lettura. Usiamo /tmp per i file temporanei.
+const UPLOAD_DIR = '/tmp';
+if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR);
 
-// 🛡️ FIX 2: FILE UPLOAD SICURO
 const storage = multer.diskStorage({
-    destination: (req, file, cb) => cb(null, 'uploads/'),
+    destination: (req, file, cb) => cb(null, UPLOAD_DIR),
     filename: (req, file, cb) => {
         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
         cb(null, uniqueSuffix + '.jpg'); 
@@ -40,14 +41,15 @@ const users = [
 
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use('/uploads', express.static('uploads'));
+// Nota: Su Vercel /tmp non è servito staticamente, quindi questa riga è solo per StackBlitz
+// app.use('/uploads', express.static(UPLOAD_DIR));
 
 // 🛡️ FIX 3: COOKIE SICURI
 app.use((req, res, next) => {
     res.cookie('session_id', 'SECURE_TOKEN_456', { 
         maxAge: 900000, 
         httpOnly: true, 
-        secure: false, // false per StackBlitz/Vercel (HTTP), true in produzione HTTPS
+        secure: true, // Su Vercel (HTTPS) deve essere true
         sameSite: 'Lax'
     }); 
     next();
@@ -133,11 +135,11 @@ app.post('/upload', (req, res) => {
                 </div>
             `);
         }
-        const filePath = `/uploads/${req.file.filename}`;
+        // Nota: su Vercel, il file è in /tmp e non è accessibile via URL pubblico.
         res.send(`
             <div style="font-family: Arial; padding: 40px; text-align: center; background:#e8f5e9;">
                 <h1 style="color:#2e7d32;">File caricato in sicurezza!</h1>
-                <p>Il tuo file è disponibile qui: <a href="${filePath}">${filePath}</a></p>
+                <p>Il file è stato salvato temporaneamente nella sandbox di Vercel.</p>
                 <a href="/">Torna indietro</a>
             </div>
         `);
@@ -174,8 +176,7 @@ app.get('/profile', (req, res) => {
     `);
 });
 
-// --- AVVIO DEL SERVER ---
-// Nota: per Vercel, questa parte è sostituita da module.exports = app;
+// --- AVVIO DEL SERVER (Solo per test locale) ---
 if (process.env.NODE_ENV !== 'production') {
     app.listen(3000, () => {
         console.log('SinkDefence in esecuzione (locale)!');
